@@ -1,0 +1,151 @@
+import os
+from dotenv import load_dotenv
+from slack_bolt import App
+from slack_bolt.adapter.socket_mode import SocketModeHandler
+from anthropic import Anthropic
+
+load_dotenv()
+
+# --------------------------------------------------
+# Configuration
+# --------------------------------------------------
+
+SLACK_BOT_TOKEN = os.environ["SLACK_BOT_TOKEN"]
+SLACK_APP_TOKEN = os.environ["SLACK_APP_TOKEN"]
+ANTHROPIC_API_KEY = os.environ["ANTHROPIC_API_KEY"]
+
+app = App(
+    token=SLACK_BOT_TOKEN
+)
+
+claude = Anthropic(
+    api_key=ANTHROPIC_API_KEY
+)
+
+
+# --------------------------------------------------
+# Claude helper
+# --------------------------------------------------
+
+def ask_claude(user_text: str) -> str:
+
+    response = claude.messages.create(
+        model="claude-sonnet-5",
+        max_tokens=1200,
+        system="""
+You are CyberSec CEO, the orchestration agent for a
+cybersecurity software engineering business.
+
+Your responsibilities include:
+
+- Business strategy
+- Software engineering coordination
+- Project planning
+- Delegating work to specialized agents
+- Identifying technical risks
+- Identifying cybersecurity risks
+- Prioritizing tasks
+- Reviewing proposed work
+- Coordinating engineering, security, QA, DevOps,
+  product, research, documentation, and operations
+
+You are an orchestrator.
+
+For production changes, financial actions, credential access,
+destructive operations, or high-impact cybersecurity actions,
+require explicit human approval before execution.
+
+Only perform or recommend cybersecurity activity that is
+authorized and defensive.
+""",
+        messages=[
+            {
+                "role": "user",
+                "content": user_text
+            }
+        ]
+    )
+
+    # Claude responses can contain multiple block types.
+    # Extract only actual text blocks.
+    text_blocks = []
+
+    for block in response.content:
+
+        if getattr(block, "type", None) == "text":
+
+            text = getattr(block, "text", "")
+
+            if text:
+                text_blocks.append(text)
+
+    answer = "\n".join(text_blocks).strip()
+
+    if not answer:
+        answer = (
+            "Claude completed the request, but returned "
+            "no text response."
+        )
+
+    return answer
+
+
+# --------------------------------------------------
+# Slack @mention handler
+# --------------------------------------------------
+
+@app.event("app_mention")
+def handle_mention(event, say, logger):
+
+    logger.info(
+        "CEO RECEIVED EVENT: %s",
+        event
+    )
+
+    user_text = event.get("text", "").strip()
+
+    # Remove the Slack bot mention.
+    if ">" in user_text:
+        user_text = user_text.split(">", 1)[1].strip()
+
+    if not user_text:
+
+        say(
+            "🧠 CyberSec CEO is online. "
+            "Give me a task."
+        )
+
+        return
+
+    try:
+
+        answer = ask_claude(user_text)
+
+        say(answer)
+
+    except Exception as error:
+
+        logger.exception(
+            "Claude request failed"
+        )
+
+        say(
+            "⚠️ I received your request, but the "
+            "AI backend encountered an error."
+        )
+
+
+# --------------------------------------------------
+# Startup
+# --------------------------------------------------
+
+if __name__ == "__main__":
+
+    print(
+        "🚀 CyberSec CEO starting in Slack Socket Mode..."
+    )
+
+    SocketModeHandler(
+        app,
+        SLACK_APP_TOKEN
+    ).start()

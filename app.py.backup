@@ -1,0 +1,52 @@
+import os
+from dotenv import load_dotenv
+from slack_bolt import App
+from anthropic import Anthropic
+
+load_dotenv()
+
+slack_app = App(
+    token=os.environ["SLACK_BOT_TOKEN"],
+    signing_secret=os.environ["SLACK_SIGNING_SECRET"],
+)
+
+claude = Anthropic(
+    api_key=os.environ["ANTHROPIC_API_KEY"]
+)
+
+@slack_app.event("app_mention")
+def handle_mention(event, say):
+    user_text = event.get("text", "")
+
+    # Remove the bot mention from the message
+    user_text = user_text.split(">", 1)[-1].strip()
+
+    if not user_text:
+        say("I'm online. Give me a task.")
+        return
+
+    response = claude.messages.create(
+        model="claude-sonnet-5",
+        max_tokens=1200,
+        system=(
+            "You are CyberSec CEO, the orchestration agent for a "
+            "cybersecurity software engineering business. "
+            "Coordinate work, break projects into tasks, identify "
+            "risks and blockers, and require human approval for "
+            "production changes, financial actions, or high-impact "
+            "security decisions. Do not perform unauthorized "
+            "security activity."
+        ),
+        messages=[
+            {
+                "role": "user",
+                "content": user_text,
+            }
+        ],
+    )
+
+    say(response.content[0].text)
+
+
+if __name__ == "__main__":
+    slack_app.start(port=3000)
