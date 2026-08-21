@@ -1,3 +1,26 @@
 .env
 .env.*
 !.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+
+# Environment variables
+.env
+.env.*
+
+# Vim swap files
+*.swp
+*.swo
+
+# Local backups
+*.backup
+*.working
+
+# OS files
+.DS_Store
